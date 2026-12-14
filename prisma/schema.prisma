@@ -23,22 +23,44 @@ model PredictionLog {
 }
 
 model Feedback {
-  id              String   @id @default(uuid())
-  image           String
-  predictedLabel  String
-  correctLabel    String
-  confidence      Float
-  timestamp       DateTime @default(now())
-  userFeedback    String
-  status          String   @default("stored")
+  id                  String    @id @default(uuid())
+  imageReference      String
+  predictedClass      String
+  predictedConfidence Float
+  reasoning           String?
+  userSelectedClass   String?
+  userFeedback        String    @default("incorrect") // "correct" | "incorrect"
+  userComment         String?
+  modelVersion        String    @default("waste-model-v1")
+  inferenceMode       String    @default("yolo") // "yolo" | "openai" | "comparison"
+  isHardExample       Boolean   @default(false)
+  reviewStatus        String    @default("pending") // "pending" | "approved" | "rejected" | "used_for_training"
+  verifiedClass       String?
+  reviewedBy          String?
+  reviewedAt          DateTime?
+  trainingStatus      String    @default("not_used") // "not_used" | "queued" | "used_in_v2"
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 }
 
-model User {
-  id        String   @id @default(uuid())
-  name      String
-  email     String   @unique
-  password  String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+model ModelVersion {
+  id                    String    @id @default(uuid())
+  versionName           String    @unique // e.g. "waste-model-v1", "waste-model-v2"
+  modelPath             String
+  isProduction          Boolean   @default(false)
+  trainingDate          DateTime  @default(now())
+  datasetVersion        String    @default("v1.0")
+  numberOfImages        Int       @default(0)
+  approvedFeedbackCount Int       @default(0)
+  epochs                Int       @default(50)
+  precision             Float     @default(0.0)
+  recall                Float     @default(0.0)
+  f1Score               Float     @default(0.0)
+  map50                 Float     @default(0.0)
+  map50_95              Float     @default(0.0)
+  evaluationMetrics     Json?
+  status                String    @default("candidate") // "production" | "candidate" | "rejected" | "archived"
+  deployedAt            DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 }
-

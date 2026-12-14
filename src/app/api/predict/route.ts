@@ -1,19 +1,24 @@
 import { NextResponse } from "next/server";
 import { addPredictionToLog } from "@/lib/server-store";
 import type { PredictionResponse } from "@/lib/types";
-import { inferWasteWithYolo } from "@/lib/yolo-model";
+import { inferWasteWithDetector } from "@/lib/yolo-model";
 
 export async function POST(request: Request) {
   try {
     const form = await request.formData();
     const image = form.get("image") as File | null;
     const imageDataUrl = form.get("imageDataUrl") as string | null;
+    const confParam = form.get("conf") as string | null;
+    const iouParam = form.get("iou") as string | null;
 
     if (!image || !(image instanceof File)) {
-      return NextResponse.json({ error: "Image upload failed." }, { status: 400 });
+      return NextResponse.json({ error: "Image upload failed. Please provide a valid image file." }, { status: 400 });
     }
 
-    const prediction = await inferWasteWithYolo(image);
+    const conf = confParam ? parseFloat(confParam) : undefined;
+    const iou = iouParam ? parseFloat(iouParam) : undefined;
+
+    const prediction = await inferWasteWithDetector(image, { conf, iou });
     const response: PredictionResponse = {
       ...prediction,
       detections: prediction.detections ?? [
@@ -33,12 +38,20 @@ export async function POST(request: Request) {
       ],
     };
 
-    await addPredictionToLog(response, imageDataUrl ?? image.name ?? "unknown-image");
+    // Log prediction to database if valid
+    await addPredictionToLog(response, imageDataUrl ?? image.name ?? "unknown-image").catch((logErr) => {
+      console.warn("[predict] Failed to save prediction log:", logErr);
+    });
 
     return NextResponse.json(response, { status: 200 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to classify image.";
-    console.error("[predict] prediction failure", error);
+    console.error("[predict] prediction error:", message);
+
+    if (message === "No supported waste object detected") {
+      return NextResponse.json({ error: "No supported waste object detected" }, { status: 422 });
+    }
+
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

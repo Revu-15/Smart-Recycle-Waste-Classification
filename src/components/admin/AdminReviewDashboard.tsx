@@ -95,7 +95,7 @@ export function AdminReviewDashboard() {
           <CardContent className="space-y-4">
             <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
               <Sparkles className="h-4 w-4" />
-              {stats?.mostCommonWaste ?? "Plastic Bottle"} is the most frequently detected waste type.
+              {stats?.mostCommonWaste ?? "Plastic"} is the most frequently detected waste type.
             </div>
             <div className="flex items-center gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
               <CircleAlert className="h-4 w-4" />

@@ -1,0 +1,5 @@
+from legacy_dataset_tool import main
+
+
+if __name__ == "__main__":
+    main()

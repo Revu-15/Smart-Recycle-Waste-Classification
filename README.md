@@ -1,262 +1,138 @@
 # SmartRecycle - AI-Based Waste Classification System
 
-SmartRecycle is a B.Tech CSE minor project for the problem: **How can we easily classify wastes into recyclable and non-recyclable waste?** It combines a Next.js web interface, image upload and camera capture, YOLO object detection, explainable recycling guidance, history, analytics, feedback, and administrative review.
+SmartRecycle is a hybrid AI-powered waste classification and recycling guidance system. It combines local YOLO11 neural object detection with cloud-based OpenAI Multimodal Vision reasoning, interactive comparison benchmarks, explainable disposal advice, prediction history, analytics, and user feedback.
+
+---
 
 ## 1. Project Overview
 
-Waste is often sorted incorrectly because material types can look similar and users may not know how an item should be processed. SmartRecycle analyzes a waste image, detects waste objects, assigns a supported category, and presents a recyclable/non-recyclable decision with confidence, material information, contamination guidance, and recommendations. Users can inspect the image preview and bounding-box overlay, review previous classifications, and submit feedback when a prediction is incorrect.
+Waste sorting is often error-prone because materials like transparent plastics, glassware, coated paper, and composites appear visually similar. SmartRecycle classifies uploaded waste images into **exactly 9 standardized waste classes** using two complementary AI backends:
 
-## 2. Problem Statement
+1. **Local YOLO11 Object Detector**: Fast, edge-capable bounding-box localization running on local CPU/GPU hardware.
+2. **OpenAI Multimodal Vision**: Semantic reasoning analyzing packaging textures, transparency, material composition, and container labels.
+3. **Side-by-Side Comparison Mode**: A verification benchmark comparing predictions from both models on identical images.
 
-> How can we easily classify wastes into recyclable and non-recyclable waste?
+---
 
-Manual identification is time-consuming and difficult for mixed, contaminated, small, or visually similar waste. A computer-vision workflow can provide a consistent first decision and make the reasoning visible to the user.
+## 2. Nine Standardized Waste Classes
 
-## 3. Objectives
+Both YOLO11 and OpenAI Vision classify waste into **exactly one of these 9 categories**:
 
-- Develop an easy-to-use waste image classification system.
-- Identify waste objects from images.
-- Classify waste into recyclable and non-recyclable categories.
-- Provide AI confidence scores and visual detections where supported.
-- Maintain classification history and waste analytics.
-- Allow feedback on incorrect predictions.
-- Provide admin review for questionable predictions.
-- Create a foundation for improving the model using reviewed data.
+| Class ID | Class Name | Display Name | Disposal Stream | Recycling & Preparation Action |
+| :---: | :--- | :--- | :---: | :--- |
+| **0** | `plastic` | **Plastic** | Blue Bin | Rinse and dry plastic bottles, bags, wrappers, and containers. |
+| **1** | `glass` | **Glass** | Teal Bin | Rinse clean and remove lids/caps from glass bottles and jars. |
+| **2** | `cardboard` | **Cardboard** | Brown Bin | Flatten corrugated boxes and cartons; remove excess tape. |
+| **3** | `paper` | **Paper** | Yellow Bin | Keep dry and free of grease; recycle newspapers, sheets, and books. |
+| **4** | `metal` | **Metal** | Gray Bin | Rinse aluminum and tin cans, metal lids, and foil containers. |
+| **5** | `food_waste` | **Food & Organic Waste** | Green Bin | Separate food scraps and organic matter for municipal composting. |
+| **6** | `e_waste` | **E-Waste** | Special Collection | Take phones, circuit boards, cables, and electronics to e-waste centers. |
+| **7** | `textile_waste` | **Textile** | Purple Bin | Donate reusable clothing and fabrics or use textile collection bins. |
+| **8** | `others` | **Others** | General Waste | Unclear images, non-waste objects, or mixed non-recyclables. |
 
-## 4. Key Features
+---
 
-### Image Analyzer
+## 3. Difference Between YOLO11 & OpenAI Vision
 
-- Image upload, drag and drop, and live camera capture.
-- Image preview with YOLO bounding-box overlay.
-- Waste detection, classification, confidence score, and analysis results.
-- Explainable decision, material, contamination, cleaning, and recycling guidance.
+| Feature | Local YOLO11 Detector | OpenAI Multimodal Vision |
+| :--- | :--- | :--- |
+| **Primary Strength** | Fast edge inference, object localization, bounding boxes | Semantic material reasoning, surface texture & transparency |
+| **Execution** | Local (CPU / GPU) via Ultralytics | Server-side Cloud API via OpenAI Responses / Vision |
+| **Cost & Latency** | Free, zero API cost (~180ms) | Token-based API pricing (~1.5s–3s) |
+| **Internet Dependency** | 100% Offline capable | Requires internet & OpenAI API Key |
+| **Structured Output** | Detection coordinates `[x1, y1, x2, y2]`, class index, confidence | Strict JSON Schema (`class`, `confidence`, `reason`, `is_uncertain`) |
 
-### Dashboard
+---
 
-- Total predictions, average confidence, recyclable waste, and non-recyclable waste.
-- Type of Waste Classified donut chart.
-- Recent classifications and quick actions.
+## 4. OpenAI Vision Setup & API Configuration
 
-### Classification History
+### Step 1: Obtain an OpenAI API Key
+1. Visit the [OpenAI Platform](https://platform.openai.com/api-keys).
+2. Sign in or create an account, and generate a new secret API key (starts with `sk-...`).
+3. Ensure your account has active API credits.
 
-- Previous predictions with waste type, classification, confidence, material, contamination, and date.
-- Expandable recommendations for each record.
+### Step 2: Configure Environment Variables
+Create or edit `.env.local` in the project root:
 
-### Waste Analytics
+```env
+# Required for OpenAI Vision Classification
+OPENAI_API_KEY=sk-your-actual-api-key-here
 
-- Recyclable versus non-recyclable statistics.
-- Waste type distribution and prediction trends exposed by the analytics API.
-- Confidence analysis where available in the current dashboard.
+# Configurable Vision Model (Default: gpt-4o-mini, or gpt-4o)
+OPENAI_VISION_MODEL=gpt-4o-mini
 
-### Admin Review
+# Minimum confidence threshold (0.0 to 1.0)
+OPENAI_MIN_CONFIDENCE=0.60
 
-- Feedback statistics, common mistakes, confusing category pairs, and model reliability.
-- User-corrected and low-confidence prediction review.
-- Confirmed or corrected review status.
-
-### Authentication
-
-The current client-side flow is:
-
-```text
-Public Image Analyzer -> Dashboard button -> Login when unauthenticated
-Login -> Dashboard
-Dashboard -> Profile or Sidebar Logout -> session cleared -> Image Analyzer
+# Optional fallback flag
+OPENAI_FALLBACK_ENABLED=false
 ```
 
-The Dashboard is protected from unauthenticated browser sessions.
+### 🔒 Security Warning
+- **NEVER** expose `OPENAI_API_KEY` through `NEXT_PUBLIC_*` variables.
+- **NEVER** call the OpenAI API directly from the browser/frontend.
+- All OpenAI requests are processed securely server-side via `/api/openai-classify`.
+- `.env.local` and `.env` are included in `.gitignore` to prevent committing secrets to version control.
 
-## 5. System Architecture
+### 💰 Cost Considerations
+- Use `gpt-4o-mini` as the default model for cost-effective vision classification.
+- Requests are only triggered when the user explicitly selects **OpenAI Vision** or **Comparison** mode.
+- Controlled timeout (25s) and single-retry policy prevent runaway token consumption.
 
-```text
-User
-  |
-  v
-Next.js App Router frontend
-  |
-  +--> Image Analyzer: upload, drag/drop, camera, preview
-  |       |
-  |       v
-  |    POST /api/predict
-  |       |
-  |       v
-  |    Python YOLO inference adapter
-  |       |
-  |       v
-  |    detections, boxes, confidence, recycling metadata
-  |
-  +--> SQLite through Prisma: prediction history and feedback
-  |
-  +--> Dashboard, History, Analytics, and Admin Review API reads
-```
+---
 
-## 6. Technology Stack
-
-- **Frontend:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4.
-- **Backend:** Next.js route handlers and server-side TypeScript modules.
-- **AI/computer vision:** Ultralytics YOLO11 detection workflow, Python inference script, and exported `.pt`/`.onnx` model artifacts.
-- **Database:** SQLite with Prisma 7 and `better-sqlite3` adapter.
-- **UI and charts:** Lucide React, Radix UI slot, Recharts, React Hook Form, React Dropzone, and Sonner.
-- **Tools:** npm, Git, GitHub, VS Code, and Python for dataset/model scripts.
-
-## 7. AI / YOLO Model Details
-
-The project contains a YOLO11 training and inference workflow. The API route calls `src/lib/yolo-model.ts`, which discovers the newest supported model from `models/` and `weights/`, writes the uploaded image to a temporary file, invokes `training/predict.py`, and converts returned objects into enriched application predictions. Each detection can include a label, confidence, normalized bounding box, material, recyclability, contamination, recommendation, and explanation.
-
-The current training configuration is a 16-class detection dataset defined in `dataset/dataset.yaml`. The repository contains `models/best.pt` and `models/best.onnx`; the duplicate local `weights/` copies are intentionally excluded from the GitHub upload. The fallback adapter in `src/lib/inference-service.ts` remains available as a separate typed inference path, but the prediction API uses the YOLO adapter.
-
-The recorded training run used 10 epochs. Actual output files are summarized in [docs/model-evaluation.md](docs/model-evaluation.md); no unverified performance claims are made here.
-
-## 8. Waste Categories
-
-The dataset configuration supports:
-
-1. Plastic Bottle
-2. Plastic Bag
-3. PET Plastic
-4. HDPE Plastic
-5. Glass Bottle
-6. Paper
-7. Cardboard
-8. Aluminium Can
-9. Steel Can
-10. Food Waste
-11. Organic Waste
-12. E-Waste
-13. Battery
-14. Textile
-15. Tetra Pak
-16. Others
-
-The application metadata additionally provides recycling guidance for detected labels.
-
-## 9. Project Structure
-
-```text
-SmartRecycle-Waste-Classification/
-├── dataset/                 # YOLO configuration, documentation, and local dataset workspace
-├── docs/                    # Results and model-evaluation notes
-├── models/                  # Canonical exported model artifacts
-├── prisma/                  # Schema and migrations
-├── public/                  # Static assets
-├── scripts/                 # Dataset preparation, validation, and statistics scripts
-├── src/
-│   ├── app/                 # Pages and API route handlers
-│   ├── components/          # Analyzer, dashboard, admin, pickup, and UI components
-│   ├── hooks/               # Client hooks such as waste classification
-│   ├── lib/                 # Prisma, inference, API, auth, types, and server store
-│   └── generated/           # Generated Prisma client (regenerated during setup)
-├── training/                # YOLO train, validate, test, predict, and export scripts
-├── .env.example
-├── .gitignore
-├── next.config.ts
-├── package.json
-├── package-lock.json
-├── prisma.config.ts
-└── tsconfig.json
-```
-
-## 10. Installation and Setup
+## 5. How to Run the Application Locally
 
 ### Prerequisites
+- Node.js 18+ and npm
+- Python 3.10+ with `ultralytics`, `torch`, `opencv-python`, `pillow`
 
-- Node.js compatible with the installed Next.js 16 toolchain.
-- npm (the repository includes `package-lock.json`).
-- Python 3 with the packages required by the training/inference scripts and a working Python executable.
-- A local SQLite database; Prisma uses `file:./dev.db` by default.
-
-### Clone and install
-
+### Step 1: Install Dependencies
 ```bash
-git clone https://github.com/YOUR_GITHUB_USERNAME/SmartRecycle-Waste-Classification.git
-cd SmartRecycle-Waste-Classification
 npm install
+pip install ultralytics torch opencv-python pillow
 ```
 
-### Environment variables
-
-```bash
-copy .env.example .env       # Windows
-# cp .env.example .env       # macOS/Linux
-```
-
-- `DATABASE_URL` controls the Prisma datasource and defaults to `file:./dev.db`.
-- `PYTHON_BIN` optionally selects the Python executable used for YOLO inference.
-- `WASTE_MODEL_PATH` is an optional model-path hint used by the fallback inference service.
-
-Never commit `.env`; use `.env.example` for placeholder names only.
-
-### Database setup
-
+### Step 2: Database Setup
 ```bash
 npx prisma generate
-npx prisma migrate dev
+npx prisma db push
 ```
 
-### Run the application
-
+### Step 3: Launch the Development Server
 ```bash
 npm run dev
 ```
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-The development server opens the public Image Analyzer. The Dashboard button opens Login when no browser session exists.
+---
 
-### Production commands
+## 6. Using the AI Waste Analyzer
 
+1. **Select Inference Engine**:
+   - **YOLO11**: Local fast object detection with pixel-accurate SVG bounding boxes.
+   - **OpenAI Vision**: Multimodal cloud vision with visual material reasoning.
+   - **Comparison**: Side-by-side verification benchmark comparing both models.
+2. **Upload or Capture**: Drag-and-drop a photo, choose an image file, or capture from your camera.
+3. **Inspect Results**:
+   - View classified waste stream, recyclability status, and contamination risk.
+   - Inspect bounding box overlays (YOLO) or visual reasoning traces (OpenAI).
+   - Submit user feedback to evaluate model accuracy.
+
+---
+
+## 7. Developer Diagnostics & API Endpoints
+
+- **`POST /api/predict`**: YOLO11 image prediction endpoint with bounding box localization.
+- **`POST /api/openai-classify`**: OpenAI Vision structured classification endpoint.
+- **`GET /api/openai-classify`**: Health check and configuration status.
+- **`GET /api/diagnostics`**: Model path, class mapping audit, and configuration verification.
+- **`POST /api/diagnostics`**: Raw unthresholded Ultralytics YOLO output inspection.
+- **`GET /api/statistics`**: Aggregate waste distribution and model performance metrics.
+
+### Running the Diagnostic Verification Suite:
 ```bash
-npm run build
-npm run start
+python scripts/test_diagnostics_and_inference.py
+python scripts/test_openai_vision.py
+python scripts/test_all_routes.py
 ```
-
-## 11. How to Use the Application
-
-1. Open SmartRecycle; the Image Analyzer is the public landing page.
-2. Upload an image, drag and drop one, or use Live Camera.
-3. Review the image preview and detected bounding boxes.
-4. Run the analysis and inspect classification, confidence, material, and recycling guidance.
-5. Submit feedback if the prediction is incorrect.
-6. Select Dashboard and sign in when prompted.
-7. Review Dashboard statistics, Classification History, Waste Analytics, and Admin Review.
-
-## 12. Authentication Flow
-
-```text
-Logged out: Image Analyzer -> Dashboard -> Login -> successful login -> Dashboard
-Logged in:  Image Analyzer -> Dashboard
-Logout:     Dashboard -> Profile or Sidebar Logout -> cleared session -> Image Analyzer
-```
-
-The current implementation uses a browser auth-session flag and same-tab Next.js routing. It is suitable for the current minor-project demo flow and is not a substitute for production identity management.
-
-## 13. Results and Outputs
-
-The repository includes documentation of available local training outputs in [docs/model-evaluation.md](docs/model-evaluation.md). The captured YOLO result images are stored in [docs/screenshots](docs/screenshots) where present. No dashboard or UI screenshots were found in the original project, so none were fabricated.
-
-### Available YOLO artifacts
-
-![YOLO confusion matrix](docs/screenshots/yolo-confusion-matrix.png)
-
-![YOLO validation predictions](docs/screenshots/yolo-validation-predictions.jpg)
-
-The raw YOLO dataset is included through Git LFS so the repository remains self-contained for retraining. Generated label cache files and the `runs/` experiment-output tree are excluded.
-
-## 14. Limitations
-
-- Detection quality depends on training data, image quality, lighting, camera quality, and object visibility.
-- Similar-looking or contaminated materials may be difficult to distinguish.
-- Confidence is a model score, not a guarantee of correctness.
-- The current browser auth flow is intentionally lightweight and should be replaced with a server-backed identity provider for production use.
-- Raw training images are stored through Git LFS because of their size.
-
-## 15. Future Enhancements
-
-- Expand and diversify the training dataset.
-- Improve difficult-category and contamination handling.
-- Add real-time camera detection and a mobile application.
-- Improve the human-feedback-to-annotation pipeline and automated retraining.
-- Add richer analytics, multilingual guidance, and production-grade authentication.
-
-## 16. Project Results Summary
-
-The current project demonstrates AI-assisted waste image analysis, YOLO detection and bounding boxes, recyclable/non-recyclable classification, confidence scoring, prediction history, analytics, user feedback, admin review, and an authentication-protected dashboard.

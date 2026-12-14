@@ -4,17 +4,17 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "dataset:validate": "python scripts/validate_dataset.py",
-    "dataset:stats": "python scripts/dataset_stats.py",
-    "dataset:visualize": "python scripts/visualize_class_distribution.py",
-    "yolo:train": "python training/train.py",
+    "dataset:validate": "python training/train_9class_detection.py --audit-only",
+    "dataset:stats": "python training/train_9class_detection.py --audit-only",
+    "dataset:visualize": "python scripts/visualize_distribution.py",
+    "yolo:train": "python training/train_9class_detection.py",
     "yolo:validate": "python training/validate.py",
     "yolo:test": "python training/test.py",
     "yolo:predict": "python training/predict.py",
-    "yolo:export": "python training/export.py --onnx"
+    "yolo:export": "python training/export.py --format onnx --imgsz 640"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.5.7",
@@ -28,6 +28,7 @@
     "clsx": "^2.1.1",
     "lucide-react": "^1.27.0",
     "next": "16.2.12",
+    "openai": "^7.25.0",
     "prisma": "^7.9.1",
     "react": "19.2.4",
     "react-dom": "19.2.4",

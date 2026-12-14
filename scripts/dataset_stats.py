@@ -5,7 +5,7 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATASET = ROOT / "dataset"
+DATASET = ROOT / "dataset" / "prepared"
 IMAGE_ROOT = DATASET / "images"
 LABEL_ROOT = DATASET / "labels"
 SPLITS = ("train", "val", "test")

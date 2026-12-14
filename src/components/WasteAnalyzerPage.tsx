@@ -20,6 +20,9 @@ import {
   ArrowRight,
   RefreshCcw,
   BookOpen,
+  Bot,
+  Cpu,
+  Scale,
 } from "lucide-react";
 import { useWasteClassifier } from "@/hooks/useWasteClassifier";
 import { isAuthenticated } from "@/lib/auth";
@@ -30,7 +33,100 @@ const PredictionResultCard = dynamic(
   { ssr: false }
 );
 
+const OpenAIResultCard = dynamic(
+  () => import("@/components/waste-analyzer/OpenAIResultCard").then((mod) => mod.OpenAIResultCard),
+  { ssr: false }
+);
+
+const ComparisonResultCard = dynamic(
+  () => import("@/components/waste-analyzer/ComparisonResultCard").then((mod) => mod.ComparisonResultCard),
+  { ssr: false }
+);
+
 const supportedFormats = ["JPEG", "PNG", "WebP"];
+
+function WasteImageOverlay({
+  preview,
+  prediction,
+  imageSize,
+  setImageSize,
+  maxHeight = "420px",
+}: {
+  preview: string;
+  prediction: any;
+  imageSize: { width: number; height: number };
+  setImageSize: (size: { width: number; height: number }) => void;
+  maxHeight?: string;
+}) {
+  const objects = prediction?.objects?.filter((o: any) => o.boundingBox) ?? [];
+
+  return (
+    <div className="relative flex items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-950/5 p-1">
+      <div className="relative inline-block max-w-full">
+        <img
+          src={preview}
+          alt="Waste preview"
+          style={{ maxHeight }}
+          className="w-auto max-w-full rounded-xl object-contain block mx-auto"
+          onLoad={(e) => {
+            const target = e.currentTarget;
+            setImageSize({ width: target.naturalWidth, height: target.naturalHeight });
+          }}
+        />
+
+        {imageSize.width > 0 && imageSize.height > 0 && objects.length > 0 && (
+          <svg
+            viewBox={`0 0 ${imageSize.width} ${imageSize.height}`}
+            className="absolute inset-0 h-full w-full pointer-events-none"
+            preserveAspectRatio="none"
+          >
+            {objects.map((object: any, index: number) => {
+              const { x, y, width, height } = object.boundingBox!;
+              const strokeW = Math.max(2, Math.round(imageSize.width / 220));
+              const fontSz = Math.max(12, Math.round(imageSize.width / 38));
+              const badgeH = Math.max(22, Math.round(fontSz * 1.5));
+              const badgeW = Math.max(90, (object.label.length + 7) * Math.round(fontSz * 0.65));
+              const badgeY = Math.max(badgeH, y);
+
+              return (
+                <g key={`svg-box-${index}`}>
+                  <rect
+                    x={x}
+                    y={y}
+                    width={width}
+                    height={height}
+                    fill="rgba(16, 185, 129, 0.16)"
+                    stroke="#10b981"
+                    strokeWidth={strokeW}
+                    rx={4}
+                  />
+                  <rect
+                    x={x}
+                    y={badgeY - badgeH}
+                    width={badgeW}
+                    height={badgeH}
+                    fill="#047857"
+                    rx={3}
+                  />
+                  <text
+                    x={x + 6}
+                    y={badgeY - badgeH * 0.28}
+                    fill="#ffffff"
+                    fontSize={fontSz}
+                    fontWeight="bold"
+                    fontFamily="sans-serif"
+                  >
+                    {object.label} ({object.confidence.toFixed(0)}%)
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function WasteAnalyzerPage() {
   const router = useRouter();
@@ -48,7 +144,14 @@ export default function WasteAnalyzerPage() {
 
   const {
     preview,
+    inferenceMode,
+    setInferenceMode,
+    groundTruthLabel,
+    setGroundTruthLabel,
     prediction,
+    openAIResult,
+    comparisonResult,
+    openAIStatus,
     isAnalyzing,
     error,
     imageInfo,
@@ -66,8 +169,10 @@ export default function WasteAnalyzerPage() {
   }, []);
 
   async function handleAnalyze() {
-    await analyzeImage();
-    setActiveTab("results");
+    const success = await analyzeImage();
+    if (success) {
+      setActiveTab("results");
+    }
   }
 
   async function startCamera() {
@@ -124,6 +229,8 @@ export default function WasteAnalyzerPage() {
     setSelectedFile(nextFile);
   }
 
+  const hasAnyResult = Boolean(prediction || openAIResult || comparisonResult);
+
   return (
     <div className="min-h-screen bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(16,185,129,0.18),rgba(255,255,255,0))] bg-slate-50 text-slate-900">
       {/* Top Brand Navigation Bar */}
@@ -138,7 +245,7 @@ export default function WasteAnalyzerPage() {
                 Smart<span className="text-emerald-600">Recycle</span>
               </span>
               <span className="hidden text-xs font-semibold text-emerald-700 sm:inline-block ml-2 rounded-full bg-emerald-50 px-2 py-0.5 border border-emerald-200">
-                YOLOv11 XAI Engine
+                YOLOv11 & OpenAI Vision
               </span>
             </div>
           </Link>
@@ -174,7 +281,7 @@ export default function WasteAnalyzerPage() {
           <div className="max-w-3xl space-y-4">
             <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white/90 px-3.5 py-1 text-xs font-bold text-emerald-800 shadow-sm backdrop-blur">
               <Sparkles className="h-3.5 w-3.5 text-emerald-600 animate-spin" style={{ animationDuration: "6s" }} />
-              Explainable AI for Modern Waste Sorting
+              Dual-Engine AI for Precision Waste Sorting
             </div>
 
             <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
@@ -182,7 +289,7 @@ export default function WasteAnalyzerPage() {
             </h1>
 
             <p className="text-base leading-relaxed text-slate-600 sm:text-lg">
-              Upload an image or take a photo to detect recyclable materials, locate items with YOLO bounding boxes, evaluate contamination risk, and receive human-readable recycling guidance.
+              Upload an image or take a photo to detect recyclable materials using our local YOLO11 neural detector, OpenAI multimodal Vision, or compare both side-by-side.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -204,7 +311,7 @@ export default function WasteAnalyzerPage() {
             </div>
           </div>
 
-          {/* Waste Categories Mini Carousel / Grid in Header */}
+          {/* Waste Categories Mini Grid in Header */}
           <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {wasteCategories.slice(0, 6).map((cat) => (
               <div
@@ -247,7 +354,7 @@ export default function WasteAnalyzerPage() {
             >
               <Sparkles className="h-4 w-4" />
               2. Analysis Results
-              {prediction && (
+              {hasAnyResult && (
                 <span className="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">
                   Ready
                 </span>
@@ -280,7 +387,7 @@ export default function WasteAnalyzerPage() {
         {/* Dynamic Workflow Views */}
         {activeTab === "upload" && (
           <section className="grid gap-8 lg:grid-cols-[1fr_1fr] items-start">
-            {/* Left Upload & Camera Controls */}
+            {/* Left Upload & Inference Controls */}
             <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2 font-bold text-slate-900">
@@ -288,6 +395,78 @@ export default function WasteAnalyzerPage() {
                   Image Upload & Camera Scan
                 </div>
                 <span className="text-xs font-medium text-slate-500">Formats: {supportedFormats.join(", ")}</span>
+              </div>
+
+              {/* Inference Engine Mode Selector */}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600">Inference Engine</span>
+                  {inferenceMode === "openai" && (
+                    <span
+                      className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
+                        openAIStatus.is_configured
+                          ? "bg-sky-50 text-sky-800 border-sky-200"
+                          : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                      }`}
+                    >
+                      {openAIStatus.is_configured ? `Model: ${openAIStatus.model}` : "Vision Simulation (Zero-Config)"}
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setInferenceMode("yolo")}
+                    className={`flex flex-col items-center justify-center rounded-xl p-3 text-xs font-bold transition-all ${
+                      inferenceMode === "yolo"
+                        ? "bg-emerald-600 text-white shadow-md shadow-emerald-500/20"
+                        : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    <Cpu className="h-4 w-4 mb-1" />
+                    YOLO11
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInferenceMode("openai")}
+                    className={`flex flex-col items-center justify-center rounded-xl p-3 text-xs font-bold transition-all ${
+                      inferenceMode === "openai"
+                        ? "bg-sky-600 text-white shadow-md shadow-sky-500/20"
+                        : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    <Bot className="h-4 w-4 mb-1" />
+                    OpenAI Vision
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInferenceMode("comparison")}
+                    className={`flex flex-col items-center justify-center rounded-xl p-3 text-xs font-bold transition-all ${
+                      inferenceMode === "comparison"
+                        ? "bg-purple-600 text-white shadow-md shadow-purple-500/20"
+                        : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    <Scale className="h-4 w-4 mb-1" />
+                    Comparison
+                  </button>
+                </div>
+
+                {inferenceMode === "comparison" && (
+                  <div className="pt-2 border-t border-slate-200 space-y-1">
+                    <label className="block text-[11px] font-semibold text-slate-600">
+                      Target / Ground Truth Label (Optional for benchmark):
+                    </label>
+                    <input
+                      type="text"
+                      value={groundTruthLabel}
+                      onChange={(e) => setGroundTruthLabel(e.target.value)}
+                      placeholder="e.g. plastic bottle, cardboard box, glass jar"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 placeholder-slate-400 focus:border-purple-500 focus:outline-none"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Drag and Drop Zone */}
@@ -379,17 +558,41 @@ export default function WasteAnalyzerPage() {
               <button
                 onClick={handleAnalyze}
                 disabled={isAnalyzing || !preview}
-                className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-emerald-600 px-5 py-3.5 text-base font-bold text-white shadow-lg shadow-emerald-600/20 transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className={`flex w-full items-center justify-center gap-2.5 rounded-2xl px-5 py-3.5 text-base font-bold text-white shadow-lg transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+                  inferenceMode === "yolo"
+                    ? "bg-emerald-600 shadow-emerald-600/20 hover:bg-emerald-700"
+                    : inferenceMode === "openai"
+                    ? "bg-sky-600 shadow-sky-600/20 hover:bg-sky-700"
+                    : "bg-purple-600 shadow-purple-600/20 hover:bg-purple-700"
+                }`}
               >
                 {isAnalyzing ? (
                   <>
                     <Loader2 className="h-5 w-5 animate-spin" />
-                    Running YOLO Inference...
+                    {inferenceMode === "yolo"
+                      ? "Running YOLO Inference..."
+                      : inferenceMode === "openai"
+                      ? "Running OpenAI Vision Classification..."
+                      : "Running Dual Model Comparison..."}
                   </>
                 ) : (
                   <>
-                    <Sparkles className="h-5 w-5" />
-                    Classify waste & Analyze Recyclability
+                    {inferenceMode === "yolo" ? (
+                      <>
+                        <Cpu className="h-5 w-5" />
+                        Classify with YOLO11
+                      </>
+                    ) : inferenceMode === "openai" ? (
+                      <>
+                        <Bot className="h-5 w-5" />
+                        Classify with OpenAI Vision
+                      </>
+                    ) : (
+                      <>
+                        <Scale className="h-5 w-5" />
+                        Run Side-by-Side Model Comparison
+                      </>
+                    )}
                   </>
                 )}
               </button>
@@ -401,57 +604,28 @@ export default function WasteAnalyzerPage() {
               )}
             </div>
 
-            {/* Right Interactive Image Preview with Bounding Boxes */}
+            {/* Right Image Preview Section */}
             <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2 font-bold text-slate-900">
                   <ImageIcon className="h-5 w-5 text-emerald-600" />
-                  Image Preview & Bounding Box Overlay
+                  Image Preview & Detection Overlay
                 </div>
-                {prediction && (
+                {hasAnyResult && (
                   <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                    Detection Active
+                    Analysis Ready
                   </span>
                 )}
               </div>
 
               {preview ? (
-                <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-950/5">
-                  <img
-                    src={preview}
-                    alt="Selected waste preview"
-                    className="max-h-[420px] w-full rounded-2xl object-contain"
-                    onLoad={(e) => {
-                      const target = e.currentTarget;
-                      setImageSize({ width: target.naturalWidth, height: target.naturalHeight });
-                    }}
-                  />
-
-                  {/* Bounding box visualization over detected objects */}
-                  {prediction?.objects?.map((object, index) => {
-                    const left = (object.boundingBox.x / Math.max(imageSize.width, 1)) * 100;
-                    const top = (object.boundingBox.y / Math.max(imageSize.height, 1)) * 100;
-                    const width = (object.boundingBox.width / Math.max(imageSize.width, 1)) * 100;
-                    const height = (object.boundingBox.height / Math.max(imageSize.height, 1)) * 100;
-
-                    return (
-                      <div
-                        key={`overlay-box-${object.label}-${index}`}
-                        className="absolute rounded border-2 border-emerald-400 bg-emerald-500/20 transition-all hover:bg-emerald-500/35"
-                        style={{
-                          left: `${Math.max(0, left)}%`,
-                          top: `${Math.max(0, top)}%`,
-                          width: `${Math.max(6, width)}%`,
-                          height: `${Math.max(6, height)}%`,
-                        }}
-                      >
-                        <span className="absolute -top-6 left-0 rounded bg-emerald-700 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
-                          {object.label} ({object.confidence.toFixed(0)}%)
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
+                <WasteImageOverlay
+                  preview={preview}
+                  prediction={prediction}
+                  imageSize={imageSize}
+                  setImageSize={setImageSize}
+                  maxHeight="420px"
+                />
               ) : (
                 <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 p-12 text-center text-slate-400">
                   <ImageIcon className="h-12 w-12 text-slate-300" />
@@ -460,12 +634,14 @@ export default function WasteAnalyzerPage() {
                 </div>
               )}
 
-              {prediction && (
+              {hasAnyResult && (
                 <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4">
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-xs font-semibold text-emerald-800">Primary Prediction</p>
-                      <p className="text-base font-bold text-slate-900">{prediction.prediction}</p>
+                      <p className="text-xs font-semibold text-emerald-800">Active Result</p>
+                      <p className="text-base font-bold text-slate-900">
+                        {prediction?.prediction || openAIResult?.display_name || "Comparison Complete"}
+                      </p>
                     </div>
                     <button
                       onClick={() => setActiveTab("results")}
@@ -483,9 +659,9 @@ export default function WasteAnalyzerPage() {
         {/* Tab 2: Full Analysis & Results View */}
         {activeTab === "results" && (
           <section className="space-y-6">
-            {prediction ? (
+            {hasAnyResult ? (
               <div className="grid gap-8 lg:grid-cols-[1fr_1.4fr] items-start">
-                {/* Left Side: Sticky Image Preview with Bounding Boxes */}
+                {/* Left Side: Sticky image preview with detection boxes */}
                 <div className="sticky top-20 space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                     <span className="text-sm font-bold text-slate-900">Analyzed Image</span>
@@ -498,54 +674,43 @@ export default function WasteAnalyzerPage() {
                   </div>
 
                   {preview && (
-                    <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-950/5">
-                      <img
-                        src={preview}
-                        alt="Analyzed preview"
-                        className="max-h-[380px] w-full rounded-2xl object-contain"
-                        onLoad={(e) => {
-                          const target = e.currentTarget;
-                          setImageSize({ width: target.naturalWidth, height: target.naturalHeight });
-                        }}
-                      />
-
-                      {/* Bounding box visualization over detected objects */}
-                      {prediction.objects?.map((object, index) => {
-                        const left = (object.boundingBox.x / Math.max(imageSize.width, 1)) * 100;
-                        const top = (object.boundingBox.y / Math.max(imageSize.height, 1)) * 100;
-                        const width = (object.boundingBox.width / Math.max(imageSize.width, 1)) * 100;
-                        const height = (object.boundingBox.height / Math.max(imageSize.height, 1)) * 100;
-
-                        return (
-                          <div
-                            key={`results-box-${object.label}-${index}`}
-                            className="absolute rounded border-2 border-emerald-400 bg-emerald-500/20"
-                            style={{
-                              left: `${Math.max(0, left)}%`,
-                              top: `${Math.max(0, top)}%`,
-                              width: `${Math.max(6, width)}%`,
-                              height: `${Math.max(6, height)}%`,
-                            }}
-                          >
-                            <span className="absolute -top-6 left-0 rounded bg-emerald-700 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
-                              {object.label}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <WasteImageOverlay
+                      preview={preview}
+                      prediction={prediction}
+                      imageSize={imageSize}
+                      setImageSize={setImageSize}
+                      maxHeight="380px"
+                    />
                   )}
 
                   <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4 text-xs text-slate-600 space-y-1">
                     <p><strong>Item Name:</strong> {imageInfo}</p>
-                    <p><strong>Model:</strong> YOLOv11 Recyclable Waste Classifier</p>
-                    <p><strong>Inference Time:</strong> ~180ms</p>
+                    <p>
+                      <strong>Active Engine:</strong>{" "}
+                      {inferenceMode === "yolo"
+                        ? "YOLO11 Local Detector"
+                        : inferenceMode === "openai"
+                        ? `OpenAI Vision (${openAIResult?.model || openAIStatus.model})`
+                        : "Dual Model Comparison"}
+                    </p>
+                    <p>
+                      <strong>Inference Time:</strong>{" "}
+                      {inferenceMode === "openai" && openAIResult
+                        ? `${openAIResult.latency_ms}ms`
+                        : "~180ms"}
+                    </p>
                   </div>
                 </div>
 
-                {/* Right Side: Rich Result Card & Review */}
+                {/* Right Side: Render active result card based on mode */}
                 <div>
-                  <PredictionResultCard prediction={prediction} onFeedback={submitUserFeedback} />
+                  {inferenceMode === "comparison" && comparisonResult ? (
+                    <ComparisonResultCard comparison={comparisonResult} onFeedback={submitUserFeedback} />
+                  ) : inferenceMode === "openai" && openAIResult ? (
+                    <OpenAIResultCard result={openAIResult} onFeedback={submitUserFeedback} />
+                  ) : prediction ? (
+                    <PredictionResultCard prediction={prediction} onFeedback={submitUserFeedback} />
+                  ) : null}
                 </div>
               </div>
             ) : (
@@ -570,160 +735,113 @@ export default function WasteAnalyzerPage() {
         <section className="grid gap-6 md:grid-cols-3">
           <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-              <Sparkles className="h-5 w-5" />
+              <Cpu className="h-5 w-5" />
             </div>
-            <h3 className="mt-3 text-base font-bold text-slate-900">Explainable Decision Trace</h3>
+            <h3 className="mt-3 text-base font-bold text-slate-900">YOLO11 Edge Intelligence</h3>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-              Visual rationales and transparency indicators highlight why an item was classified into a specific material stream.
+              Localized bounding-box object detection runs rapidly on local CPU/GPU hardware without cloud dependencies.
             </p>
           </div>
 
           <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
-              <ShieldCheck className="h-5 w-5" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-700">
+              <Bot className="h-5 w-5" />
             </div>
-            <h3 className="mt-3 text-base font-bold text-slate-900">Contamination Prevention</h3>
+            <h3 className="mt-3 text-base font-bold text-slate-900">OpenAI Multimodal Vision</h3>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-              Identifies food residue, layered composites, and grease risks before waste enters the municipal recycling chain.
+              Advanced reasoning analyzes surface texture, material composition, transparency, and packaging semantics.
             </p>
           </div>
 
           <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-              <Recycle className="h-5 w-5" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-50 text-purple-700">
+              <Scale className="h-5 w-5" />
             </div>
-            <h3 className="mt-3 text-base font-bold text-slate-900">Continuous Human-in-the-Loop</h3>
+            <h3 className="mt-3 text-base font-bold text-slate-900">Model Verification Benchmark</h3>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-              User corrections and confirmations are logged into the training loop for ongoing YOLO model retraining and accuracy improvement.
+              Side-by-side comparison mode cross-checks predictions to evaluate model confidence and agreement.
             </p>
           </div>
         </section>
       </main>
 
-      {/* Need Help Modal */}
-      {showHelpModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm animate-in fade-in">
-          <div className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+      {/* Modals */}
+      {showHowItWorksModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in">
+          <div className="w-full max-w-2xl rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2 font-bold text-slate-900">
-                <HelpCircle className="h-5 w-5 text-emerald-600" />
-                <span>Recycling & Sorting Guide</span>
+                <Info className="h-5 w-5 text-emerald-600" />
+                How SmartRecycle AI Classification Works
               </div>
               <button
-                onClick={() => setShowHelpModal(false)}
-                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                onClick={() => setShowHowItWorksModal(false)}
+                className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-
-            <div className="mt-5 space-y-4 text-sm text-slate-700">
-              <div className="rounded-2xl bg-emerald-50/70 p-4 border border-emerald-200/60">
-                <h4 className="font-bold text-emerald-900">How to get the most accurate AI scan:</h4>
-                <ul className="mt-2 space-y-1.5 text-xs text-emerald-800">
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                    Place the waste item on a clear, well-lit surface.
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                    Ensure packaging logos, resin symbols, or bottle caps are visible.
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                    Avoid extreme shadows or blurry camera angles.
-                  </li>
-                </ul>
-              </div>
-
-              <div>
-                <h4 className="font-bold text-slate-900 mb-2">Common Waste Streams & Rules:</h4>
-                <div className="grid gap-2 sm:grid-cols-2 text-xs">
-                  {wasteCategories.map((category) => (
-                    <div key={`modal-cat-${category.id}`} className="rounded-xl border border-slate-200 p-3 bg-slate-50">
-                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
-                        <span>{category.icon}</span> {category.name}
-                      </p>
-                      <p className="mt-1 text-slate-600">{category.recyclingMethod}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
+            <div className="space-y-3 text-sm text-slate-600 leading-relaxed max-h-[70vh] overflow-y-auto pr-2">
+              <p>
+                <strong>1. Image Capture:</strong> Upload or snap a photo of discarded waste packaging, materials, or containers.
+              </p>
+              <p>
+                <strong>2. Inference Engine Selection:</strong> Choose between local <strong>YOLO11</strong> for fast edge bounding-box localization, <strong>OpenAI Vision</strong> for semantic material reasoning, or <strong>Comparison</strong> mode to benchmark both.
+              </p>
+              <p>
+                <strong>3. 9 Core Waste Classes:</strong> The models classify waste into exactly 9 standardized streams: Plastic, Glass, Cardboard, Paper, Metal, Food Waste, E-Waste, Textile Waste, and Others.
+              </p>
+              <p>
+                <strong>4. Actionable Guidance:</strong> Receive immediate contamination risk assessment, cleaning advice, and municipal recycling instructions.
+              </p>
             </div>
-
-            <div className="mt-6 flex justify-end">
+            <div className="border-t border-slate-100 pt-3 text-right">
               <button
-                onClick={() => setShowHelpModal(false)}
-                className="rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-slate-800"
+                onClick={() => setShowHowItWorksModal(false)}
+                className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
               >
-                Close Guide
+                Got It
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* How It Works Modal */}
-      {showHowItWorksModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm animate-in fade-in">
-          <div className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+      {showHelpModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in">
+          <div className="w-full max-w-xl rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2 font-bold text-slate-900">
-                <BookOpen className="h-5 w-5 text-teal-600" />
-                <span>How SmartRecycle Works</span>
+                <HelpCircle className="h-5 w-5 text-teal-600" />
+                Tips for Accurate Waste Classification
               </div>
               <button
-                onClick={() => setShowHowItWorksModal(false)}
-                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                onClick={() => setShowHelpModal(false)}
+                className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-
-            <div className="mt-5 space-y-4">
-              <div className="flex gap-3 rounded-2xl border border-slate-200 p-4 bg-slate-50">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">
-                  1
-                </span>
-                <div>
-                  <h4 className="text-sm font-bold text-slate-900">Image Capture & Preprocessing</h4>
-                  <p className="mt-1 text-xs text-slate-600">
-                    Camera captures or file uploads are normalized, compressed for low latency, and prepared for neural inference.
-                  </p>
-                </div>
+            <div className="space-y-2.5 text-sm text-slate-600 leading-relaxed">
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                <span>Ensure good lighting so surface textures and transparency are clearly visible.</span>
               </div>
-
-              <div className="flex gap-3 rounded-2xl border border-slate-200 p-4 bg-slate-50">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-xs font-bold text-white">
-                  2
-                </span>
-                <div>
-                  <h4 className="text-sm font-bold text-slate-900">YOLOv11 Multi-Object Detection</h4>
-                  <p className="mt-1 text-xs text-slate-600">
-                    Our YOLO neural network scans the photo, identifies recyclable waste items, places bounding boxes, and assesses contamination probability.
-                  </p>
-                </div>
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                <span>Center the waste item in the frame with minimal background clutter.</span>
               </div>
-
-              <div className="flex gap-3 rounded-2xl border border-slate-200 p-4 bg-slate-50">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">
-                  3
-                </span>
-                <div>
-                  <h4 className="text-sm font-bold text-slate-900">Explainable Guidance & Feedback Loop</h4>
-                  <p className="mt-1 text-xs text-slate-600">
-                    Every output explains why a decision was reached. User ratings and corrections feed into the feedback store for continuous model retraining.
-                  </p>
-                </div>
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                <span>To test cloud vision reasoning, configure OpenAI API credentials in <code>.env.local</code>.</span>
               </div>
             </div>
-
-            <div className="mt-6 flex justify-end">
+            <div className="border-t border-slate-100 pt-3 text-right">
               <button
-                onClick={() => setShowHowItWorksModal(false)}
-                className="rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                onClick={() => setShowHelpModal(false)}
+                className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
               >
-                Got It
+                Close
               </button>
             </div>
           </div>

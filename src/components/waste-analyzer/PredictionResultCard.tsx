@@ -17,15 +17,20 @@ import {
 } from "lucide-react";
 import type { PredictionResponse } from "@/lib/types";
 import { wasteCategories } from "@/lib/waste-data";
+import { FeedbackSection } from "./FeedbackSection";
 
 export function PredictionResultCard({
   prediction,
   onFeedback,
 }: {
   prediction: PredictionResponse;
-  onFeedback: (feedback: "correct" | "incorrect", correctLabel: string) => Promise<void>;
+  onFeedback: (payload: {
+    userFeedback: "correct" | "incorrect";
+    correctLabel: string;
+    userComment?: string;
+  }) => Promise<void>;
 }) {
-  const [selectedCorrectLabel, setSelectedCorrectLabel] = useState("Plastic Bottle");
+  const [selectedCorrectLabel, setSelectedCorrectLabel] = useState("Plastic");
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [helpfulStatus, setHelpfulStatus] = useState<"helpful" | "not_helpful" | null>(null);
@@ -39,7 +44,6 @@ export function PredictionResultCard({
       {
         label: prediction.prediction,
         confidence: prediction.confidence,
-        boundingBox: { x: 0, y: 0, width: 100, height: 100 },
         material: prediction.material,
         recyclable: prediction.recyclable,
         contamination: prediction.contamination,
@@ -55,7 +59,10 @@ export function PredictionResultCard({
 
     try {
       const correctLabel = feedbackType === "correct" ? prediction.prediction : (customLabel ?? selectedCorrectLabel);
-      await onFeedback(feedbackType, correctLabel);
+      await onFeedback({
+        userFeedback: feedbackType,
+        correctLabel,
+      });
       setHelpfulStatus(feedbackType === "correct" ? "helpful" : "not_helpful");
       setFeedbackMessage(
         feedbackType === "correct"
@@ -89,7 +96,7 @@ export function PredictionResultCard({
             <div className="space-y-1">
               <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-emerald-800">
                 <Sparkles className="h-3.5 w-3.5 text-emerald-600 animate-pulse" />
-                Primary YOLO Detection
+                YOLO Object Detection
               </div>
               <h2 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
                 {prediction.prediction}
@@ -144,7 +151,7 @@ export function PredictionResultCard({
           </div>
           <div className="rounded-2xl border border-slate-100 bg-slate-50/80 p-4 transition-all hover:bg-white hover:shadow-md">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Objects Found</p>
-            <p className="mt-1 text-base font-bold text-slate-900">{detectedObjects.length} item(s)</p>
+            <p className="mt-1 text-base font-bold text-slate-900">{detectedObjects.length} object(s)</p>
           </div>
         </div>
 
@@ -206,7 +213,9 @@ export function PredictionResultCard({
                 </div>
                 <div className="flex items-center gap-3 text-xs font-semibold text-slate-500">
                   <span>Confidence: <strong className="text-slate-800">{object.confidence.toFixed(1)}%</strong></span>
-                  <span>Box: <strong className="text-slate-800">{Math.round(object.boundingBox.width)}×{Math.round(object.boundingBox.height)} px</strong></span>
+                  {object.boundingBox && (
+                    <span>Box: <strong className="text-slate-800">{Math.round(object.boundingBox.width)}×{Math.round(object.boundingBox.height)} px</strong></span>
+                  )}
                 </div>
               </div>
 
@@ -287,91 +296,14 @@ export function PredictionResultCard({
         </div>
       </div>
 
-      {/* Review / Was this Helpful Section */}
-      <div className="rounded-3xl border border-emerald-200/80 bg-gradient-to-b from-white to-emerald-50/30 p-6 shadow-md shadow-emerald-100/40">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-100 pb-4">
-          <div>
-            <h3 className="text-lg font-bold text-slate-900">Was this analysis helpful?</h3>
-            <p className="text-xs text-slate-500">Your feedback continuously trains and refines the YOLO sorting pipeline.</p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => handleFeedback("correct")}
-              disabled={isSubmitting || helpfulStatus === "helpful"}
-              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all shadow-sm ${
-                helpfulStatus === "helpful"
-                  ? "bg-emerald-600 text-white"
-                  : "border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50"
-              }`}
-            >
-              <ThumbsUp className="h-4 w-4 text-emerald-600" />
-              Helpful & Correct
-            </button>
-            <button
-              onClick={() => {
-                setShowCorrectionForm(true);
-              }}
-              disabled={isSubmitting}
-              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all shadow-sm ${
-                showCorrectionForm
-                  ? "bg-rose-500 text-white"
-                  : "border border-slate-200 bg-white text-slate-700 hover:bg-rose-50 hover:text-rose-700"
-              }`}
-            >
-              <ThumbsDown className="h-4 w-4 text-rose-500" />
-              Needs Correction
-            </button>
-          </div>
-        </div>
-
-        {/* Correction Drawer / Form */}
-        {showCorrectionForm && (
-          <div className="mt-4 rounded-2xl border border-rose-100 bg-rose-50/50 p-4 transition-all animate-in fade-in">
-            <p className="text-xs font-bold uppercase tracking-wider text-rose-900 mb-2">
-              Select the correct item class:
-            </p>
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <select
-                value={selectedCorrectLabel}
-                onChange={(event) => setSelectedCorrectLabel(event.target.value)}
-                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 shadow-sm focus:border-emerald-500 focus:outline-none"
-              >
-                {wasteCategories.map((category) => (
-                  <option key={`opt-${category.id}`} value={category.name}>
-                    {category.icon} {category.name}
-                  </option>
-                ))}
-              </select>
-              <button
-                onClick={() => handleFeedback("incorrect", selectedCorrectLabel)}
-                disabled={isSubmitting}
-                className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow hover:bg-slate-800 disabled:opacity-60"
-              >
-                Submit Correction
-              </button>
-              <button
-                onClick={() => setShowCorrectionForm(false)}
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
-        {feedbackMessage && (
-          <div className="mt-4 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
-            <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-            <span>{feedbackMessage}</span>
-          </div>
-        )}
-
-        <div className="mt-4 flex items-center gap-2 text-xs text-slate-500">
-          <CircleAlert className="h-4 w-4 text-emerald-600" />
-          User feedback corrections are automatically logged to create future YOLO retraining annotation datasets.
-        </div>
-      </div>
+      {/* Standardized Continuous Learning Feedback Section */}
+      <FeedbackSection
+        predictedClass={prediction.prediction}
+        confidence={prediction.confidence}
+        inferenceMode="YOLO11"
+        modelVersion="waste-model-v1"
+        onSubmitFeedback={onFeedback}
+      />
     </div>
   );
 }

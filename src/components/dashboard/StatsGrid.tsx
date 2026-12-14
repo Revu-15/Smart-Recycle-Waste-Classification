@@ -10,7 +10,7 @@ const initialStats: FeedbackStats = {
   recyclableItems: 0,
   nonRecyclableItems: 0,
   feedbackAccuracy: 0,
-  mostCommonWaste: "Plastic Bottle",
+  mostCommonWaste: "Plastic",
   wasteDistribution: [],
   contaminationLevels: [],
   feedbackTrends: [],

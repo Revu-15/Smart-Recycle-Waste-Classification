@@ -32,7 +32,10 @@ export async function GET() {
     const date = new Date();
     date.setDate(date.getDate() - (6 - index));
     const dayKey = date.toISOString().slice(0, 10);
-    const dayRecords = feedbackRecords.filter((record) => record.timestamp.toISOString().startsWith(dayKey));
+    const dayRecords = feedbackRecords.filter((record) => {
+      const ts = new Date(record.timestamp);
+      return !Number.isNaN(ts.getTime()) && ts.toISOString().slice(0, 10) === dayKey;
+    });
 
     return {
       date: dayKey,
@@ -47,8 +50,8 @@ export async function GET() {
     recyclableItems,
     nonRecyclableItems,
     feedbackAccuracy: Number(feedbackAccuracy.toFixed(1)),
-    mostCommonWaste: wasteDistribution[0]?.name ?? "Plastic Bottle",
-    wasteDistribution: wasteDistribution.length ? wasteDistribution : [{ name: "Plastic Bottle", value: 1 }],
+    mostCommonWaste: wasteDistribution[0]?.name ?? "Plastic",
+    wasteDistribution: wasteDistribution.length ? wasteDistribution : [{ name: "Plastic", value: 1 }],
     contaminationLevels,
     feedbackTrends,
     predictionAccuracy: Number(feedbackAccuracy.toFixed(1)),

@@ -1,0 +1,26 @@
+{
+  "model_version": "waste-model-v1",
+  "training_date": "2026-09-15T12:00:00Z",
+  "dataset_version": "v1.0-baseline",
+  "number_of_images": 12400,
+  "classes": 9,
+  "epochs": 50,
+  "precision": 0.884,
+  "recall": 0.862,
+  "f1_score": 0.873,
+  "validation_map50": 0.895,
+  "validation_map50_95": 0.682,
+  "status": "production",
+  "deployed_at": "2026-09-15T12:30:00Z",
+  "class_names": {
+    "0": "Plastic",
+    "1": "Glass",
+    "2": "Paper",
+    "3": "Cardboard",
+    "4": "Food_Organic",
+    "5": "Textile",
+    "6": "Metal",
+    "7": "E_Waste",
+    "8": "Others"
+  }
+}

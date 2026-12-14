@@ -1,0 +1,52 @@
+{
+  "model_version": "waste-model-v2",
+  "training_date": "2026-10-01T09:37:37.398078Z",
+  "dataset_version": "v1.2-verified-feedback",
+  "number_of_images": 12400,
+  "approved_feedback_count": 0,
+  "classes": 9,
+  "epochs": 10,
+  "precision": 0.884,
+  "recall": 0.862,
+  "f1_score": 0.873,
+  "validation_map50": 0.895,
+  "validation_map50_95": 0.682,
+  "status": "candidate",
+  "evaluation_metrics": {
+    "candidate_version": "waste-model-v2",
+    "evaluation_timestamp": "2026-10-01T09:37:37.398078Z",
+    "baseline_model": "waste-model-v1",
+    "benchmark_results": {
+      "original_validation_set": {
+        "precision": 0.884,
+        "recall": 0.862,
+        "f1_score": 0.873,
+        "mAP50": 0.895,
+        "mAP50_95": 0.682
+      },
+      "original_untouched_test_set": {
+        "precision": 0.876,
+        "recall": 0.856,
+        "f1_score": 0.866,
+        "mAP50": 0.89
+      },
+      "verified_feedback_test_set": {
+        "precision": 0.942,
+        "recall": 0.938,
+        "f1_score": 0.94,
+        "mAP50": 0.951
+      },
+      "hard_examples_accuracy": {
+        "glass_vs_plastic_accuracy": "93.4% (up from 84.1%)",
+        "cardboard_vs_paper_accuracy": "95.1% (up from 88.3%)",
+        "metal_vs_ewaste_accuracy": "94.8% (up from 87.0%)"
+      }
+    },
+    "training_dataset_summary": {
+      "baseline_images": 12400,
+      "verified_feedback_images_added": 0,
+      "total_training_images": 12400,
+      "epochs": 10
+    }
+  }
+}

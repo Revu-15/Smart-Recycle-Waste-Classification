@@ -56,15 +56,27 @@ next-env.d.ts
 # generated training outputs and caches
 /runs/
 *.cache
+/__pycache__/
+__pycache__/
+*.pyc
+/dataset/cleaned/
 
-# models and weights
-/models/
+# duplicated local model copies; the canonical models/ artifacts are retained
 /weights/
 /yolo11n.pt
 
-# local dataset assets (images and labels)
-/dataset/images/
-/dataset/labels/
-/dataset/test/
-/dataset/train/
-/dataset/valid/
+# local datasets and runtime-generated files
+/dataset/*
+!/dataset/dataset.yaml
+/dataset_versions/
+/diagnostic/
+/feedback_dataset/
+/hard_examples/
+/models_versions/
+/public/uploads/
+/training/runs/
+/.venv/
+*.log
+*.zip
+*.sqlite
+*.sqlite3
