@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { prisma } from "@/lib/prisma";
+import { ensureDatabaseTables, prisma } from "@/lib/prisma";
 import { getModelVersions } from "@/lib/server-store";
 
 const MIN_APPROVED_FEEDBACK_FOR_RETRAINING = Number(process.env.MIN_APPROVED_FEEDBACK_FOR_RETRAINING ?? "100");
 
 export async function GET() {
   try {
+    await ensureDatabaseTables();
     const approvedFeedbackCount = await prisma.feedback.count({
       where: { reviewStatus: "approved", trainingStatus: "not_used" },
     });
@@ -38,6 +39,16 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+      return NextResponse.json(
+        {
+          error: "Model retraining requires a local Python/PyTorch environment and cannot execute inside Vercel serverless functions.",
+        },
+        { status: 501 }
+      );
+    }
+
+    await ensureDatabaseTables();
     const body = await request.json().catch(() => ({}));
     const epochs = body.epochs || 30;
     const force = Boolean(body.force);

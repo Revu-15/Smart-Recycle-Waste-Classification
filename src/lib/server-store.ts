@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { prisma } from "@/lib/prisma";
+import { ensureDatabaseTables, prisma } from "@/lib/prisma";
 import type {
   FeedbackRecord,
   FeedbackStats,
@@ -11,9 +12,16 @@ import type {
 } from "@/lib/types";
 import { normalizeWasteDisplayName } from "@/lib/waste-classes";
 
-const FEEDBACK_UPLOAD_DIR = path.resolve(process.cwd(), "public", "uploads", "feedback");
-const FEEDBACK_DATASET_DIR = path.resolve(process.cwd(), "feedback_dataset");
-const HARD_EXAMPLES_DIR = path.resolve(process.cwd(), "hard_examples");
+const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const FEEDBACK_UPLOAD_DIR = IS_SERVERLESS
+  ? path.join(tmpdir(), "smartrecycle", "uploads", "feedback")
+  : path.resolve(process.cwd(), "public", "uploads", "feedback");
+const FEEDBACK_DATASET_DIR = IS_SERVERLESS
+  ? path.join(tmpdir(), "smartrecycle", "feedback_dataset")
+  : path.resolve(process.cwd(), "feedback_dataset");
+const HARD_EXAMPLES_DIR = IS_SERVERLESS
+  ? path.join(tmpdir(), "smartrecycle", "hard_examples")
+  : path.resolve(process.cwd(), "hard_examples");
 
 function sanitizeClassNameForFolder(rawName: string): string {
   const lower = (rawName || "").toLowerCase().trim();
@@ -55,6 +63,7 @@ async function saveImageToDisk(imageId: string, imageDataOrPath?: string | null)
 }
 
 export async function addPredictionToLog(prediction: PredictionResponse, image: string) {
+  await ensureDatabaseTables();
   await prisma.predictionLog.create({
     data: {
       image,
@@ -72,6 +81,7 @@ export async function addPredictionToLog(prediction: PredictionResponse, image: 
 }
 
 export async function getPredictionLog() {
+  await ensureDatabaseTables();
   const records = await prisma.predictionLog.findMany({
     orderBy: { createdAt: "desc" },
   });
@@ -95,6 +105,7 @@ export async function getPredictionLog() {
 }
 
 export async function addFeedbackRecord(payload: FeedbackSubmissionPayload) {
+  await ensureDatabaseTables();
   const id = payload.id ?? crypto.randomUUID();
   const imageRef = await saveImageToDisk(id, payload.image);
 
@@ -151,6 +162,7 @@ export async function updateFeedbackReview(
   verifiedClass?: string,
   reviewer = "admin"
 ) {
+  await ensureDatabaseTables();
   const existing = await prisma.feedback.findUnique({ where: { id } });
   if (!existing) {
     throw new Error(`Feedback record with ID ${id} not found.`);
@@ -216,6 +228,7 @@ export async function updateFeedbackReview(
 }
 
 export async function getFeedbackRecords(filter?: { status?: string; isHardExample?: boolean }) {
+  await ensureDatabaseTables();
   const where: any = {};
   if (filter?.status && filter.status !== "all") {
     where.reviewStatus = filter.status;
@@ -257,6 +270,7 @@ export async function getFeedbackRecords(filter?: { status?: string; isHardExamp
 }
 
 export async function getContinuousLearningStats(): Promise<FeedbackStats> {
+  await ensureDatabaseTables();
   const allFeedback = await prisma.feedback.findMany();
   const allPredictions = await prisma.predictionLog.findMany();
 
@@ -329,6 +343,7 @@ export async function getContinuousLearningStats(): Promise<FeedbackStats> {
 }
 
 export async function getModelVersions(): Promise<ModelVersionRecord[]> {
+  await ensureDatabaseTables();
   const versions = await prisma.modelVersion.findMany({
     orderBy: { createdAt: "desc" },
   });
@@ -355,6 +370,7 @@ export async function getModelVersions(): Promise<ModelVersionRecord[]> {
 }
 
 export async function deployCandidateModel(versionName: string) {
+  await ensureDatabaseTables();
   const targetModel = await prisma.modelVersion.findUnique({
     where: { versionName },
   });

@@ -274,7 +274,7 @@ export async function classifyWasteWithOpenAIVision(file: File): Promise<OpenAIC
       else if (rawYoloClass.includes("metal")) matchedClass = "metal";
       else if (rawYoloClass.includes("food") || rawYoloClass.includes("organic")) matchedClass = "food_waste";
       else if (rawYoloClass.includes("textile") || rawYoloClass.includes("cloth")) matchedClass = "textile_waste";
-      else if (rawYoloClass.includes("e_waste") || rawYoloClass.includes("electronic")) matchedClass = "e_waste";
+      else if (rawYoloClass.includes("e_waste") || rawYoloClass.includes("e-waste") || rawYoloClass.includes("electronic")) matchedClass = "e_waste";
 
       const metadata = getOpenAIMetadata(matchedClass);
       const latencyMs = Date.now() - startTime;

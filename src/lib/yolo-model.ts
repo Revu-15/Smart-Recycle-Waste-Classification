@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import type { BoundingBox, PredictionDetection, PredictionObject, PredictionResponse } from "@/lib/types";
+import { getOnnxModelPath, inferWasteWithOnnx } from "@/lib/onnx-yolo";
 import { WASTE_CLASS_DISPLAY_NAMES as DISPLAY_NAMES, WASTE_CLASS_ORDER as CLASS_ORDER, type WasteClass } from "@/lib/waste-classes";
 
 export type RawBox = {
@@ -54,6 +55,10 @@ export const DEFAULT_IOU_THRESHOLD = Number(process.env.YOLO_IOU_THRESHOLD || 0.
 export const DEFAULT_IMAGE_SIZE = Number(process.env.YOLO_IMAGE_SIZE || 960);
 export const DEFAULT_AUGMENT = process.env.YOLO_AUGMENT !== "false";
 
+function isServerlessRuntime(): boolean {
+  return Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+}
+
 function getPythonBin(): string {
   if (process.env.PYTHON_BIN) return process.env.PYTHON_BIN;
   const venvPython = path.resolve(process.cwd(), ".venv", "Scripts", "python.exe");
@@ -64,14 +69,24 @@ const EXPLICIT_PRODUCTION_MODEL_PATH = path.resolve(process.cwd(), "models", "sm
 
 export function getProductionModelPath(): string {
   const configuredPath = process.env.WASTE_MODEL_PATH || process.env.PRODUCTION_MODEL_PATH || "";
-  if (configuredPath.trim()) {
-    return path.isAbsolute(configuredPath) ? configuredPath : path.resolve(process.cwd(), configuredPath);
+  const resolvedPt = configuredPath.trim()
+    ? path.isAbsolute(configuredPath)
+      ? configuredPath
+      : path.resolve(process.cwd(), configuredPath)
+    : EXPLICIT_PRODUCTION_MODEL_PATH;
+
+  if (isServerlessRuntime() || process.env.YOLO_RUNTIME === "onnx" || !existsSync(resolvedPt)) {
+    const onnxPath = getOnnxModelPath(resolvedPt);
+    if (existsSync(onnxPath)) {
+      return onnxPath;
+    }
   }
-  return EXPLICIT_PRODUCTION_MODEL_PATH;
+  return resolvedPt;
 }
 
 export function getModelMetadata() {
   const modelPath = getProductionModelPath();
+  const isOnnx = modelPath.toLowerCase().endsWith(".onnx");
   const exists = existsSync(modelPath);
   const fileSize = exists ? statSync(modelPath).size : 0;
   const modifiedAt = exists ? new Date(statSync(modelPath).mtimeMs).toISOString() : "missing";
@@ -92,7 +107,7 @@ export function getModelMetadata() {
     exactPath: modelPath,
     filename: path.basename(modelPath),
     exists,
-    modelType: "YOLO11 DetectionModel (ultralytics)",
+    modelType: isOnnx ? "YOLO11 DetectionModel (ONNX Runtime)" : "YOLO11 DetectionModel (ultralytics)",
     trainedClasses: {
       0: "Plastic",
       1: "Glass",
@@ -208,14 +223,43 @@ function toBoundingBox(xyxy: RawBox["xyxy"]): BoundingBox {
 }
 
 async function executeYoloScript(file: File, options?: InferenceOptions): Promise<RawImageResult> {
-  const modelPath = getProductionModelPath();
-  if (!existsSync(modelPath)) {
-    throw new Error(`Nine-class detector weights were not found at: ${modelPath}`);
+  const imageBuffer = Buffer.from(await file.arrayBuffer());
+  const confThresholdNum = options?.conf ?? DEFAULT_CONFIDENCE_THRESHOLD;
+  const iouThresholdNum = options?.iou ?? DEFAULT_IOU_THRESHOLD;
+  const onnxPath = getOnnxModelPath(EXPLICIT_PRODUCTION_MODEL_PATH);
+  const forceOnnx = isServerlessRuntime() || process.env.YOLO_RUNTIME === "onnx";
+
+  if (forceOnnx) {
+    return inferWasteWithOnnx(imageBuffer, file.name, {
+      conf: confThresholdNum,
+      iou: iouThresholdNum,
+      raw: options?.raw,
+      ptModelPath: EXPLICIT_PRODUCTION_MODEL_PATH,
+    });
   }
 
-  const modelStats = statSync(modelPath);
+  const configuredPath = process.env.WASTE_MODEL_PATH || process.env.PRODUCTION_MODEL_PATH || "";
+  const ptModelPath = configuredPath.trim()
+    ? path.isAbsolute(configuredPath)
+      ? configuredPath
+      : path.resolve(process.cwd(), configuredPath)
+    : EXPLICIT_PRODUCTION_MODEL_PATH;
+
+  if (!existsSync(ptModelPath)) {
+    if (existsSync(onnxPath)) {
+      return inferWasteWithOnnx(imageBuffer, file.name, {
+        conf: confThresholdNum,
+        iou: iouThresholdNum,
+        raw: options?.raw,
+        ptModelPath,
+      });
+    }
+    throw new Error(`Nine-class detector weights were not found at: ${ptModelPath}`);
+  }
+
+  const modelStats = statSync(ptModelPath);
   console.log(
-    `[MODEL] path=${modelPath} file_size=${modelStats.size} modified_time=${new Date(modelStats.mtimeMs).toISOString()} task=detect num_classes=${CLASS_ORDER.length} class_names=${JSON.stringify(CLASS_ORDER)}`
+    `[MODEL] path=${ptModelPath} file_size=${modelStats.size} modified_time=${new Date(modelStats.mtimeMs).toISOString()} task=detect num_classes=${CLASS_ORDER.length} class_names=${JSON.stringify(CLASS_ORDER)}`
   );
 
   const extension = path.extname(file.name).toLowerCase();
@@ -223,10 +267,10 @@ async function executeYoloScript(file: File, options?: InferenceOptions): Promis
     ? extension
     : ".jpg";
   const imagePath = path.join(tmpdir(), `smartrecycle-${randomUUID()}${safeExtension}`);
-  await writeFile(imagePath, Buffer.from(await file.arrayBuffer()));
+  await writeFile(imagePath, imageBuffer);
 
-  const confThreshold = String(options?.conf ?? DEFAULT_CONFIDENCE_THRESHOLD);
-  const iouThreshold = String(options?.iou ?? DEFAULT_IOU_THRESHOLD);
+  const confThreshold = String(confThresholdNum);
+  const iouThreshold = String(iouThresholdNum);
   const device = options?.device ?? "cpu";
   const imageSize = String(options?.imgsz ?? DEFAULT_IMAGE_SIZE);
   const augment = options?.augment ?? DEFAULT_AUGMENT;
@@ -234,7 +278,7 @@ async function executeYoloScript(file: File, options?: InferenceOptions): Promis
   const scriptArgs = [
     path.resolve(process.cwd(), "training", "predict_9class_detection.py"),
     "--weights",
-    modelPath,
+    ptModelPath,
     "--source",
     imagePath,
     "--imgsz",
@@ -262,14 +306,21 @@ async function executeYoloScript(file: File, options?: InferenceOptions): Promis
       maxBuffer: 4 * 1024 * 1024,
     });
 
-    if (pythonResult.error) throw pythonResult.error;
-
     if (pythonResult.stderr) {
-      // Forward python debug logs to Node console for full visibility
       console.log(pythonResult.stderr);
     }
 
-    if (pythonResult.status !== 0 || !pythonResult.stdout) {
+    if (pythonResult.error || pythonResult.status !== 0 || !pythonResult.stdout) {
+      if (existsSync(onnxPath) && process.env.YOLO_RUNTIME !== "python") {
+        console.warn("[yolo-model] Python detector unavailable or failed; falling back to ONNX Runtime.");
+        return inferWasteWithOnnx(imageBuffer, file.name, {
+          conf: confThresholdNum,
+          iou: iouThresholdNum,
+          raw: options?.raw,
+          ptModelPath,
+        });
+      }
+      if (pythonResult.error) throw pythonResult.error;
       throw new Error(pythonResult.stderr || "Detector inference process failed.");
     }
 
