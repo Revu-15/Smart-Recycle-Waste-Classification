@@ -43,6 +43,17 @@ export async function ensureDatabaseTables(): Promise<void> {
   globalForPrisma.__smartRecycleDbInit = (async () => {
     try {
       await prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "User" (
+          "id" TEXT NOT NULL PRIMARY KEY,
+          "name" TEXT NOT NULL,
+          "email" TEXT NOT NULL UNIQUE,
+          "password" TEXT NOT NULL,
+          "accountType" TEXT NOT NULL DEFAULT 'Household Recycler',
+          "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+      await prisma.$executeRawUnsafe(`
         CREATE TABLE IF NOT EXISTS "PredictionLog" (
           "id" TEXT NOT NULL PRIMARY KEY,
           "image" TEXT NOT NULL,

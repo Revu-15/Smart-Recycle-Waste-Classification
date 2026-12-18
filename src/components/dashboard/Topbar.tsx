@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Bell, Search, ChevronDown, UserCircle2, Settings, LogOut } from "lucide-react";
+import { Bell, Search, ChevronDown, UserCircle2, Settings, LogOut, LogIn } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { logout } from "@/lib/auth";
+import { getCurrentUser, logout, subscribeToAuth } from "@/lib/auth";
 
 const pageTitles: Record<string, { label: string; title: string }> = {
   "/dashboard": { label: "Overview", title: "Dashboard" },
@@ -21,6 +21,7 @@ export function Topbar() {
   const pathname = usePathname();
   const meta = pageTitles[pathname] ?? { label: "SmartRecycle", title: "" };
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const user = useSyncExternalStore(subscribeToAuth, getCurrentUser, () => null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
@@ -63,21 +64,31 @@ export function Topbar() {
             className="flex items-center gap-2 rounded-full border border-slate-200 px-3 py-2 transition hover:bg-slate-50"
           >
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-700">
-              H
+              {(user?.name?.[0] ?? "S").toUpperCase()}
             </div>
             <div className="hidden text-left sm:block">
-              <p className="text-sm font-semibold text-slate-900">Hitendra</p>
-              <p className="text-xs text-slate-500">Premium Member</p>
+              <p className="text-sm font-semibold text-slate-900">{user?.name ?? "Guest Account"}</p>
+              <p className="text-xs text-slate-500">{user?.accountType ?? "Sign in / Register"}</p>
             </div>
             <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform ${dropdownOpen ? "rotate-180" : ""}`} />
           </button>
 
           {dropdownOpen && (
-            <div className="absolute right-0 top-full z-50 mt-2 w-52 rounded-2xl border border-slate-200 bg-white py-2 shadow-xl">
+            <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-2xl border border-slate-200 bg-white py-2 shadow-xl">
               <div className="border-b border-slate-100 px-4 py-3">
-                <p className="text-sm font-semibold text-slate-900">Hitendra Sharma</p>
-                <p className="text-xs text-slate-500">hitendra@example.com</p>
+                <p className="text-sm font-semibold text-slate-900 truncate">{user?.name ?? "Not signed in"}</p>
+                <p className="text-xs text-slate-500 truncate">{user?.email ?? "Create an account or sign in"}</p>
               </div>
+              {!user && (
+                <Link
+                  href="/login"
+                  onClick={() => setDropdownOpen(false)}
+                  className="flex w-full items-center gap-2 px-4 py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50"
+                >
+                  <LogIn className="h-4 w-4" />
+                  Sign In / Create Account
+                </Link>
+              )}
               <Link
                 href="/profile"
                 onClick={() => setDropdownOpen(false)}
