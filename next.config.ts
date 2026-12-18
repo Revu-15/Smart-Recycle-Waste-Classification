@@ -1,28 +1,19 @@
 import type { NextConfig } from "next";
 
+const ONNX_TRACE_ASSETS = [
+  "./models/smartrecycle_yolo_9class_50epoch_best.onnx",
+  "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
+  "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
+  "./node_modules/@jsquash/webp/codec/dec/webp_dec.wasm",
+];
+
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["onnxruntime-web", "sharp", "@libsql/client", "@prisma/adapter-libsql"],
+  serverExternalPackages: ["onnxruntime-web", "@jsquash/webp", "jimp", "@libsql/client", "@prisma/adapter-libsql"],
   outputFileTracingIncludes: {
-    "/api/predict": [
-      "./models/smartrecycle_yolo_9class_50epoch_best.onnx",
-      "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
-      "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
-    ],
-    "/api/analyze": [
-      "./models/smartrecycle_yolo_9class_50epoch_best.onnx",
-      "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
-      "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
-    ],
-    "/api/diagnostics": [
-      "./models/smartrecycle_yolo_9class_50epoch_best.onnx",
-      "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
-      "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
-    ],
-    "/api/openai-classify": [
-      "./models/smartrecycle_yolo_9class_50epoch_best.onnx",
-      "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
-      "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
-    ],
+    "/api/predict": ONNX_TRACE_ASSETS,
+    "/api/analyze": ONNX_TRACE_ASSETS,
+    "/api/diagnostics": ONNX_TRACE_ASSETS,
+    "/api/openai-classify": ONNX_TRACE_ASSETS,
     "/api/admin/deploy": ["./models/models_registry.json"],
   },
   outputFileTracingExcludes: {

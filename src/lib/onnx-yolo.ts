@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { Jimp, ResizeStrategy } from "jimp";
 import * as ort from "onnxruntime-web";
-import sharp from "sharp";
 import {
   WASTE_CLASS_DISPLAY_NAMES as DISPLAY_NAMES,
   WASTE_CLASS_ORDER as CLASS_ORDER,
@@ -12,6 +12,7 @@ import {
 const ONNX_INPUT_SIZE = 640;
 const ONNX_MAX_DETECTIONS = 100;
 const ONNX_NMS_CLASS_OFFSET = 7680;
+const LETTERBOX_PAD_NORM = 114 / 255.0;
 
 export interface OnnxBoxDetection {
   class_id: number;
@@ -64,6 +65,7 @@ const globalForOnnx = globalThis as unknown as {
     modelPath: string;
     sessionPromise: Promise<ort.InferenceSession>;
   };
+  __smartRecycleWebpInit?: Promise<void>;
 };
 
 /** Resolve the canonical 9-class ONNX detector path. */
@@ -109,28 +111,46 @@ function getOrCreateSession(modelPath: string): Promise<ort.InferenceSession> {
   return sessionPromise;
 }
 
-function ensureRgbBuffer(data: Buffer, width: number, height: number, channels: number): Buffer {
-  if (channels === 3) return data;
-  const pixelCount = width * height;
-  const rgb = Buffer.allocUnsafe(pixelCount * 3);
-  if (channels === 1) {
-    for (let i = 0; i < pixelCount; i++) {
-      const v = data[i];
-      const dst = i * 3;
-      rgb[dst] = v;
-      rgb[dst + 1] = v;
-      rgb[dst + 2] = v;
+function isWebpBuffer(buffer: Buffer): boolean {
+  return (
+    buffer.length >= 12 &&
+    buffer.toString("ascii", 0, 4) === "RIFF" &&
+    buffer.toString("ascii", 8, 12) === "WEBP"
+  );
+}
+
+async function decodeImageBuffer(imageBuffer: Buffer) {
+  if (isWebpBuffer(imageBuffer)) {
+    const webpMod = await import("@jsquash/webp/decode.js");
+    if (!globalForOnnx.__smartRecycleWebpInit) {
+      const wasmPath = path.resolve(
+        process.cwd(),
+        "node_modules",
+        "@jsquash",
+        "webp",
+        "codec",
+        "dec",
+        "webp_dec.wasm"
+      );
+      const wasmBytes = readFileSync(wasmPath);
+      globalForOnnx.__smartRecycleWebpInit = WebAssembly.compile(wasmBytes).then((mod) =>
+        webpMod.init(mod)
+      );
     }
-    return rgb;
+    await globalForOnnx.__smartRecycleWebpInit;
+    const arrayBuffer = imageBuffer.buffer.slice(
+      imageBuffer.byteOffset,
+      imageBuffer.byteOffset + imageBuffer.byteLength
+    ) as ArrayBuffer;
+    const decoded = await webpMod.default(arrayBuffer);
+    return Jimp.fromBitmap({
+      data: Buffer.from(decoded.data.buffer, decoded.data.byteOffset, decoded.data.byteLength),
+      width: decoded.width,
+      height: decoded.height,
+    });
   }
-  for (let i = 0; i < pixelCount; i++) {
-    const src = i * channels;
-    const dst = i * 3;
-    rgb[dst] = data[src];
-    rgb[dst + 1] = data[src + 1];
-    rgb[dst + 2] = data[src + 2];
-  }
-  return rgb;
+
+  return Jimp.read(imageBuffer);
 }
 
 function computeIoU(a: CandidateBox, b: CandidateBox): number {
@@ -209,16 +229,9 @@ export async function inferWasteWithOnnx(
   );
 
   const tPre0 = performance.now();
-  const { data: rawPixels, info } = await sharp(imageBuffer, { failOn: "none" })
-    .rotate()
-    .removeAlpha()
-    .toColourspace("srgb")
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-
-  const origW = info.width;
-  const origH = info.height;
-  const rgbBuffer = ensureRgbBuffer(rawPixels, origW, origH, info.channels);
+  const image = await decodeImageBuffer(imageBuffer);
+  const origW = image.width;
+  const origH = image.height;
 
   const scale = Math.min(ONNX_INPUT_SIZE / origW, ONNX_INPUT_SIZE / origH);
   const newW = Math.max(1, Math.round(origW * scale));
@@ -226,31 +239,24 @@ export async function inferWasteWithOnnx(
   const padW = (ONNX_INPUT_SIZE - newW) / 2;
   const padH = (ONNX_INPUT_SIZE - newH) / 2;
   const padLeft = Math.max(0, Math.round(padW - 0.1));
-  const padRight = Math.max(0, ONNX_INPUT_SIZE - newW - padLeft);
   const padTop = Math.max(0, Math.round(padH - 0.1));
-  const padBottom = Math.max(0, ONNX_INPUT_SIZE - newH - padTop);
 
-  const letterboxed = await sharp(rgbBuffer, {
-    raw: { width: origW, height: origH, channels: 3 },
-  })
-    .resize(newW, newH, { fit: "fill", kernel: "linear" })
-    .extend({
-      top: padTop,
-      bottom: padBottom,
-      left: padLeft,
-      right: padRight,
-      background: { r: 114, g: 114, b: 114 },
-    })
-    .raw()
-    .toBuffer();
+  image.resize({ w: newW, h: newH, mode: ResizeStrategy.BILINEAR });
 
   const area = ONNX_INPUT_SIZE * ONNX_INPUT_SIZE;
   const chw = new Float32Array(3 * area);
-  for (let i = 0; i < area; i++) {
-    const base = i * 3;
-    chw[i] = letterboxed[base] / 255.0;
-    chw[area + i] = letterboxed[base + 1] / 255.0;
-    chw[2 * area + i] = letterboxed[base + 2] / 255.0;
+  chw.fill(LETTERBOX_PAD_NORM);
+
+  const resizedData = image.bitmap.data;
+  for (let y = 0; y < newH; y++) {
+    const dstY = padTop + y;
+    for (let x = 0; x < newW; x++) {
+      const srcIdx = (y * newW + x) * 4;
+      const dstIdx = dstY * ONNX_INPUT_SIZE + (padLeft + x);
+      chw[dstIdx] = resizedData[srcIdx] / 255.0;
+      chw[area + dstIdx] = resizedData[srcIdx + 1] / 255.0;
+      chw[2 * area + dstIdx] = resizedData[srcIdx + 2] / 255.0;
+    }
   }
   const preprocessMs = performance.now() - tPre0;
 
