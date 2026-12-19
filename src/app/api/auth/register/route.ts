@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { attachVaultCookie, findOrRestoreUser, upsertVaultAccounts } from "@/lib/auth-vault";
 import { hashPassword } from "@/lib/password";
 import { ensureDatabaseTables, prisma } from "@/lib/prisma";
 
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Password must be at least 6 characters long." }, { status: 400 });
     }
 
-    const existingUser = await prisma.user.findUnique({ where: { email: cleanEmail } });
+    const { user: existingUser, vaultAccounts } = await findOrRestoreUser(request, cleanEmail);
     if (existingUser) {
       return NextResponse.json(
         { error: "An account with this email already exists. Please sign in." },
@@ -44,7 +45,17 @@ export async function POST(request: Request) {
       },
     });
 
-    return NextResponse.json(
+    const createdAtIso = user.createdAt.toISOString();
+    const updatedVault = upsertVaultAccounts(vaultAccounts, {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      password: user.password,
+      accountType: user.accountType,
+      createdAt: createdAtIso,
+    });
+
+    const response = NextResponse.json(
       {
         success: true,
         user: {
@@ -52,11 +63,12 @@ export async function POST(request: Request) {
           name: user.name,
           email: user.email,
           accountType: user.accountType,
-          createdAt: user.createdAt.toISOString(),
+          createdAt: createdAtIso,
         },
       },
       { status: 201 }
     );
+    return attachVaultCookie(response, updatedVault, request);
   } catch (error) {
     console.error("[auth/register] error:", error);
     const errorStr = String(error);

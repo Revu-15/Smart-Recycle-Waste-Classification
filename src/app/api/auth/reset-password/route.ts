@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { attachVaultCookie, findOrRestoreUser, upsertVaultAccounts } from "@/lib/auth-vault";
 import { hashPassword } from "@/lib/password";
 import { ensureDatabaseTables, prisma } from "@/lib/prisma";
 
@@ -17,7 +18,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "New password must be at least 6 characters long." }, { status: 400 });
     }
 
-    const user = await prisma.user.findUnique({ where: { email: cleanEmail } });
+    const { user, vaultAccounts } = await findOrRestoreUser(request, cleanEmail);
     if (!user) {
       return NextResponse.json(
         { error: "No account found with this email address. Please create an account first." },
@@ -25,12 +26,22 @@ export async function POST(request: Request) {
       );
     }
 
+    const newHash = hashPassword(newPassword);
     const updatedUser = await prisma.user.update({
       where: { email: cleanEmail },
-      data: { password: hashPassword(newPassword) },
+      data: { password: newHash },
     });
 
-    return NextResponse.json({
+    const updatedVault = upsertVaultAccounts(vaultAccounts, {
+      id: updatedUser.id,
+      name: updatedUser.name,
+      email: updatedUser.email,
+      password: newHash,
+      accountType: updatedUser.accountType,
+      createdAt: updatedUser.createdAt.toISOString(),
+    });
+
+    const response = NextResponse.json({
       success: true,
       message: "Your password has been reset successfully. You can now sign in.",
       user: {
@@ -39,6 +50,7 @@ export async function POST(request: Request) {
         email: updatedUser.email,
       },
     });
+    return attachVaultCookie(response, updatedVault, request);
   } catch (error) {
     console.error("[auth/reset-password] error:", error);
     return NextResponse.json(

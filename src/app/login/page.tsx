@@ -87,7 +87,7 @@ export default function LoginPage() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         setError(data.error || "Invalid email or password.");
-        if (response.status === 401) {
+        if (data.code === "ACCOUNT_NOT_FOUND") {
           setSuggestRegister(true);
         }
         setLoading(false);

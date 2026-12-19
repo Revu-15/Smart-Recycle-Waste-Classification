@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { attachVaultCookie, findOrRestoreUser, upsertVaultAccounts } from "@/lib/auth-vault";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { ensureDatabaseTables, prisma } from "@/lib/prisma";
 
@@ -17,7 +18,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "User email is required." }, { status: 400 });
     }
 
-    const user = await prisma.user.findUnique({ where: { email: cleanEmail } });
+    const { user, vaultAccounts } = await findOrRestoreUser(request, cleanEmail);
     if (!user) {
       return NextResponse.json({ error: "Account not found." }, { status: 404 });
     }
@@ -50,7 +51,17 @@ export async function POST(request: Request) {
       data: updateData,
     });
 
-    return NextResponse.json({
+    const createdAtIso = updatedUser.createdAt.toISOString();
+    const updatedVault = upsertVaultAccounts(vaultAccounts, {
+      id: updatedUser.id,
+      name: updatedUser.name,
+      email: updatedUser.email,
+      password: updatedUser.password,
+      accountType: updatedUser.accountType,
+      createdAt: createdAtIso,
+    });
+
+    const response = NextResponse.json({
       success: true,
       message: newPassword ? "Profile and password updated successfully!" : "Profile updated successfully!",
       user: {
@@ -58,9 +69,10 @@ export async function POST(request: Request) {
         name: updatedUser.name,
         email: updatedUser.email,
         accountType: updatedUser.accountType,
-        createdAt: updatedUser.createdAt.toISOString(),
+        createdAt: createdAtIso,
       },
     });
+    return attachVaultCookie(response, updatedVault, request);
   } catch (error) {
     console.error("[auth/update-profile] error:", error);
     return NextResponse.json(
