@@ -5,8 +5,10 @@ export async function GET() {
   const feedbackRecords = await getFeedbackRecords();
   const predictionLog = await getPredictionLog();
 
-  const totalPredictions = predictionLog.length || 1;
-  const averageConfidence = predictionLog.reduce((sum, item) => sum + item.confidence, 0) / totalPredictions;
+  const totalPredictions = predictionLog.length;
+  const averageConfidence = totalPredictions > 0
+    ? predictionLog.reduce((sum, item) => sum + item.confidence, 0) / totalPredictions
+    : 0;
   const recyclableItems = predictionLog.filter((item) => item.recyclable).length;
   const nonRecyclableItems = predictionLog.length - recyclableItems;
   const feedbackAccuracy = feedbackRecords.length
@@ -51,7 +53,7 @@ export async function GET() {
     nonRecyclableItems,
     feedbackAccuracy: Number(feedbackAccuracy.toFixed(1)),
     mostCommonWaste: wasteDistribution[0]?.name ?? "Plastic",
-    wasteDistribution: wasteDistribution.length ? wasteDistribution : [{ name: "Plastic", value: 1 }],
+    wasteDistribution,
     contaminationLevels,
     feedbackTrends,
     predictionAccuracy: Number(feedbackAccuracy.toFixed(1)),

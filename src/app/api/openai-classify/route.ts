@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { classifyWasteWithOpenAIVision, getOpenAIConfig } from "@/lib/openai-vision";
+import { addPredictionToLog } from "@/lib/server-store";
 
 export async function GET() {
   const config = getOpenAIConfig();
@@ -37,7 +38,27 @@ export async function POST(request: Request) {
     }
 
     const result = await classifyWasteWithOpenAIVision(image);
-    return NextResponse.json(result, { status: 200 });
+    const predictionId = crypto.randomUUID();
+    await addPredictionToLog(
+      {
+        id: predictionId,
+        prediction: result.display_name,
+        confidence: result.confidence_percentage,
+        material: result.material,
+        recyclable: result.recyclable,
+        contamination: result.contamination,
+        cleaning: result.cleaning,
+        recommendation: result.recommendation,
+        explanation: [result.reason],
+        alternatives: [],
+        status: "completed",
+      },
+      image.name || "openai-vision-upload"
+    ).catch((logErr) => {
+      console.warn("[openai-classify] Failed to save prediction log:", logErr);
+    });
+
+    return NextResponse.json({ ...result, id: predictionId }, { status: 200 });
   } catch (error: any) {
     const message = error instanceof Error ? error.message : "Classification failed.";
     const status = message.includes("not configured")

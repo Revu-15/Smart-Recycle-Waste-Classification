@@ -5,6 +5,7 @@ import { CheckCircle2, Search, SlidersHorizontal, XCircle, ChevronDown } from "l
 import { Sidebar } from "@/components/dashboard/Sidebar";
 import { Topbar } from "@/components/dashboard/Topbar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { loadMergedHistory } from "@/lib/history-store";
 
 type HistoryRecord = {
   id: string;
@@ -76,10 +77,8 @@ export default function ClassificationHistoryPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ filter, sort });
-      if (search) params.set("search", search);
-      const data = await fetch(`/api/history?${params}`).then((r) => r.json());
-      setRecords(Array.isArray(data) ? data : []);
+      const data = await loadMergedHistory({ filter, sort, search });
+      setRecords(data);
     } catch {
       setRecords([]);
     } finally {

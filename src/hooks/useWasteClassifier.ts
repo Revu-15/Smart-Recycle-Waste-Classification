@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { classifyWaste, classifyWasteWithOpenAI, getOpenAIStatus, submitFeedback } from "@/lib/api";
+import { saveLocalPredictionFromOpenAI, saveLocalPredictionFromYolo } from "@/lib/history-store";
 import type { ComparisonResult, InferenceMode, OpenAIClassificationResult, PredictionResponse } from "@/lib/types";
 
 const FORMAT_JPEG_QUALITY = 0.72;
@@ -140,6 +141,7 @@ export function useWasteClassifier() {
         if (activeMode === "yolo") {
           const compressedPreview = await compressImageFile(file);
           const result = await classifyWaste(file, compressedPreview);
+          saveLocalPredictionFromYolo(result, file.name);
           setPrediction(result);
           setOpenAIResult(null);
           setComparisonResult(null);
@@ -148,6 +150,7 @@ export function useWasteClassifier() {
 
         if (activeMode === "openai") {
           const result = await classifyWasteWithOpenAI(file);
+          saveLocalPredictionFromOpenAI(result, file.name);
           setOpenAIResult(result);
           setPrediction(null);
           setComparisonResult(null);
@@ -170,6 +173,9 @@ export function useWasteClassifier() {
           if (!yoloData && !openAIData) {
             throw new Error(`Both models failed: YOLO (${yoloErrMsg}), OpenAI (${openAIErrMsg})`);
           }
+
+          if (yoloData) saveLocalPredictionFromYolo(yoloData, file.name);
+          else if (openAIData) saveLocalPredictionFromOpenAI(openAIData, file.name);
 
           const agreement = checkClassAgreement(yoloData?.prediction, openAIData?.display_name);
 

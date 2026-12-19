@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, XCircle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { loadMergedHistory } from "@/lib/history-store";
 
 type HistoryRecord = {
   id: string;
@@ -31,8 +32,8 @@ export function RecentClassifications() {
   useEffect(() => {
     async function load() {
       try {
-        const data = await fetch("/api/history?limit=5").then((r) => r.json());
-        setRecords(Array.isArray(data) ? data : []);
+        const data = await loadMergedHistory({ limit: 5 });
+        setRecords(data);
       } catch {
         setRecords([]);
       } finally {

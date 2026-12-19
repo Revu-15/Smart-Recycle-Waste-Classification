@@ -66,6 +66,7 @@ export async function addPredictionToLog(prediction: PredictionResponse, image: 
   await ensureDatabaseTables();
   await prisma.predictionLog.create({
     data: {
+      ...(prediction.id ? { id: prediction.id } : {}),
       image,
       predictedLabel: prediction.prediction,
       confidence: prediction.confidence,

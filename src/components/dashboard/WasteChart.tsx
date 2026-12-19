@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { loadMergedStatistics } from "@/lib/history-store";
 import type { FeedbackStats } from "@/lib/types";
 
 const CHART_COLORS = [
@@ -33,8 +34,7 @@ export function WasteChart() {
   useEffect(() => {
     async function loadStatistics() {
       try {
-        const response = await fetch("/api/statistics");
-        const data = await response.json();
+        const data = await loadMergedStatistics();
         setStats(data);
       } catch {
         // keep null — empty state

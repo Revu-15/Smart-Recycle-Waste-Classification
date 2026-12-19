@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { DashboardCard } from "@/components/dashboard/DashboardCard";
+import { loadMergedStatistics } from "@/lib/history-store";
 import type { FeedbackStats } from "@/lib/types";
 
 const initialStats: FeedbackStats = {
@@ -23,7 +24,7 @@ export function StatsGrid() {
   useEffect(() => {
     async function loadStatistics() {
       try {
-        const data = await fetch("/api/statistics").then((r) => r.json());
+        const data = await loadMergedStatistics();
         setStats(data);
       } catch {
         setStats(initialStats);

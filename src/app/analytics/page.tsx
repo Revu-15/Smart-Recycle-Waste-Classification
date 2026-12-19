@@ -20,6 +20,7 @@ import { Sidebar } from "@/components/dashboard/Sidebar";
 import { Topbar } from "@/components/dashboard/Topbar";
 import { DashboardCard } from "@/components/dashboard/DashboardCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { loadMergedStatistics } from "@/lib/history-store";
 import type { FeedbackStats } from "@/lib/types";
 
 const PIE_COLORS = ["#10b981", "#f59e0b"];
@@ -58,7 +59,7 @@ export default function WasteAnalyticsPage() {
   useEffect(() => {
     async function load() {
       try {
-        const data = await fetch("/api/statistics").then((r) => r.json());
+        const data = await loadMergedStatistics();
         setStats(data);
       } catch {
         // keep null
